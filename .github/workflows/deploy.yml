@@ -37,8 +37,7 @@ jobs:
           npm test 2>&1 | tee test.log
 
       - name: Validate JavaScript syntax
-        run: |
-          node --check app.js
+        run: node --check app.js
 
       - name: Upload CI logs
         if: always()
@@ -50,6 +49,7 @@ jobs:
             test.log
           if-no-files-found: ignore
           retention-days: 7
+
   deploy:
     name: Deploy to AWS EC2
     needs: build
@@ -72,3 +72,60 @@ jobs:
             pm2 save
             sleep 5
             curl --fail http://localhost:8000/todo
+
+  ai-failure-analysis:
+    name: AI Failure Analysis
+    needs: build
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/agentic-ai-cicd' && needs.build.result == 'failure' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download CI logs
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-logs
+          path: ci-logs
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r ai-agent/requirements.txt
+
+      - name: Run AI failure analysis
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: openai/gpt-oss-20b
+        run: |
+          LOG_FILE="ci-logs/combined-ci.log"
+
+          find ci-logs -type f -name '*.log' ! -name 'combined-ci.log' | sort | while read -r file; do
+            echo "===== $file =====" >> "$LOG_FILE"
+            cat "$file" >> "$LOG_FILE"
+            echo "" >> "$LOG_FILE"
+          done
+
+          if [ ! -s "$LOG_FILE" ]; then
+            echo "No CI log content found."
+            exit 1
+          fi
+
+          python ai-agent/agent.py \
+            --log "$LOG_FILE" \
+            --output ai-agent/solution.md
+
+      - name: Upload AI diagnosis report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-failure-analysis
+          path: ai-agent/solution.md
+          if-no-files-found: ignore
+          retention-days: 7
