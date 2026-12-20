@@ -18,7 +18,7 @@ describe( "Test1", () => {
 	});
 	
 	it("Is returning 5 when adding 2 + 3", () => {
-	assert.equal(2 + 3, 5);
+	assert.equal(2 + 3, 10);
 	});
 
 	it("Is returning 6 when multiplying 2 * 3", () => {
