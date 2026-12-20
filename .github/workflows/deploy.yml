@@ -1,4 +1,3 @@
-
 name: Agentic AI CI/CD Pipeline
 
 on:
@@ -51,3 +50,25 @@ jobs:
             test.log
           if-no-files-found: ignore
           retention-days: 7
+  deploy:
+    name: Deploy to AWS EC2
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/agentic-ai-cicd'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy application to EC2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            cd ~/agentic-ai-project/node-todo-cicd
+            git fetch origin
+            git reset --hard origin/agentic-ai-cicd
+            npm ci
+            pm2 restart node-todo --update-env
+            pm2 save
+            sleep 5
+            curl --fail http://localhost:8000/todo
