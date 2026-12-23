@@ -3,6 +3,7 @@ import os
 import re
 import json
 import subprocess
+from html import escape
 from pathlib import Path
 from openai import OpenAI
 
@@ -325,11 +326,28 @@ def apply_fixes(result):
     return list(pending_changes)
 
 
-# 7. Generate diagnosis report
+
+# 7. Generate diagnosis reports
 def generate_report(result, output):
+
+    modified_files = ", ".join(
+        result.get("modified_files", [])
+    ) or "None"
+
+    status = (
+        "Applied"
+        if result.get("fixes_applied")
+        else "No automatic correction applied"
+    )
+
+    # Generate Markdown report
     report = f"""# Agentic AI - CI/CD Failure Analysis
 
 **Model:** {MODEL}
+
+**Correction status:** {status}
+
+**Modified files:** {modified_files}
 
 ## AI Diagnosis
 
@@ -341,11 +359,8 @@ def generate_report(result, output):
 
 Human review and approval required.
 
-**Fixes applied:** {result.get("fixes_applied", False)}
-
-**Modified files:** {", ".join(result.get("modified_files", [])) or "None"}
-
-All generated changes require human review.
+Subsequent workflow validation and deployment
+are not confirmed by this report.
 """
 
     output_file = Path(output)
@@ -360,7 +375,195 @@ All generated changes require human review.
         encoding="utf-8"
     )
 
-    print(f"Report saved to: {output_file}")
+    print(f"Markdown report saved: {output_file}")
+
+    # Escape AI-generated content
+    def safe(value):
+        return escape(str(value))
+
+    # Generate issue details
+    issues_html = ""
+
+    for issue in result.get("issues", []):
+        issues_html += f"""
+        <div class="section">
+            <h3>{safe(issue.get("file", ""))}</h3>
+            <p><strong>Problem:</strong>
+                {safe(issue.get("problem", ""))}</p>
+            <p><strong>Suggested solution:</strong>
+                {safe(issue.get("suggested_fix", ""))}</p>
+        </div>
+        """
+
+    # Generate proposed code corrections
+    fixes_html = ""
+
+    for fix in result.get("fixes", []):
+        fixes_html += f"""
+        <div class="section">
+            <h3>{safe(fix.get("file", ""))}</h3>
+
+            <h4>Original code</h4>
+            <pre class="old">{safe(fix.get("old_code", ""))}</pre>
+
+            <h4>Proposed corrected code</h4>
+            <pre class="new">{safe(fix.get("new_code", ""))}</pre>
+        </div>
+        """
+
+    # Generate HTML report
+    html_report = f"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Agentic AI Remediation Report</title>
+
+    <style>
+        body {{
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+            margin: 0;
+            padding: 25px;
+        }}
+
+        .container {{
+            max-width: 1000px;
+            margin: auto;
+        }}
+
+        header {{
+            background: #172638;
+            color: white;
+            padding: 25px;
+            border-radius: 10px;
+        }}
+
+        .section {{
+            background: white;
+            padding: 20px;
+            margin-top: 18px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }}
+
+        h2 {{
+            color: #1e40af;
+        }}
+
+        pre {{
+            padding: 15px;
+            border-radius: 6px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }}
+
+        .old {{
+            background: #fee2e2;
+            color: #991b1b;
+        }}
+
+        .new {{
+            background: #dcfce7;
+            color: #166534;
+        }}
+
+        .approval {{
+            background: #fef3c7;
+            padding: 15px;
+            border-radius: 6px;
+        }}
+
+        footer {{
+            text-align: center;
+            padding: 25px;
+            color: #64748b;
+        }}
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <header>
+        <h1>Agentic AI - CI/CD Remediation</h1>
+        <p>Automated Failure Analysis Report</p>
+    </header>
+
+    <div class="section">
+        <h2>Failure Summary</h2>
+
+        <p><strong>GitHub Run ID:</strong>
+            {safe(os.getenv("GITHUB_RUN_ID", "Local execution"))}</p>
+
+        <p><strong>AI Model:</strong>
+            {safe(MODEL)}</p>
+
+        <p><strong>Failure Category:</strong>
+            {safe(result.get("failure_category", "Unknown"))}</p>
+
+        <p><strong>Root Cause:</strong>
+            {safe(result.get("root_cause", ""))}</p>
+
+        <p><strong>Correction Status:</strong>
+            {safe(status)}</p>
+
+        <p><strong>Agent Modified Files:</strong>
+            {safe(modified_files)}</p>
+    </div>
+
+    <h2>Identified Issues</h2>
+
+    {issues_html or "<p>No issues listed.</p>"}
+
+    <h2>Proposed Code Corrections</h2>
+
+    {fixes_html or "<p>No automatic corrections proposed.</p>"}
+
+    <div class="section">
+        <h2>AI Explanation</h2>
+        <p>{safe(result.get("explanation", ""))}</p>
+    </div>
+
+    <div class="section">
+        <h2>Validation and Approval</h2>
+
+        <p>Agent-level validation is required before
+           automatic corrections are written.</p>
+
+        <p>Subsequent workflow validation, lockfile
+           synchronization and deployment are not
+           confirmed by this report.</p>
+
+        <div class="approval">
+            Human review and approval required
+            before merging.
+        </div>
+    </div>
+
+    <footer>
+        Generated by Agentic AI DevOps Remediation Agent
+    </footer>
+
+</div>
+</body>
+</html>
+"""
+
+    html_file = output_file.with_name(
+        "ai-agent-report.html"
+    )
+
+    html_file.write_text(
+        html_report,
+        encoding="utf-8"
+    )
+
+    print(f"HTML report saved: {html_file}")
 
 
 # 8. Main execution

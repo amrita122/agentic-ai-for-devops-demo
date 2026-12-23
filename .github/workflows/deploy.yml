@@ -226,6 +226,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ai-remediation-report
-          path: ai-agent/solution.md
+          path: |
+            ai-agent/solution.md
+            ai-agent/ai-agent-report.html
           if-no-files-found: ignore
           retention-days: 7
